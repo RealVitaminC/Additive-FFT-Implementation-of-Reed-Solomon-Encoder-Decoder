@@ -309,27 +309,31 @@ def ReedSolomon_DecodeMultiplePackets(logn:int, k:int, l:int, packet_list:list, 
 
 if __name__ == '__main__':
 
-    logN = 6
+    logN = 3
     N = 1 << logN
 
-    K = int(N/2)
+    K = int((N-1)/2)
 
-    L = 1024
+    L = 4
 
     state_dict_before_init = GF256.get_states()
 
     timestamp_s = time.perf_counter()
 
+    print("========== Arguments ==========")
+    print(f"N = {N}, k = {K}, L = {L}")
+
+    print("========== Constants Initializing ==========")
     _B_init()
 
-    state_dict = GF256.get_states()
-    state_dict['add'] -= state_dict_before_init['add']
-    state_dict['mul'] -= state_dict_before_init['mul']
-    state_dict['exp'] -= state_dict_before_init['exp']
+    state_dict_init = GF256.get_states()
+    state_dict_init['add'] -= state_dict_before_init['add']
+    state_dict_init['mul'] -= state_dict_before_init['mul']
+    state_dict_init['exp'] -= state_dict_before_init['exp']
 
-    total_operations = state_dict['add'] + state_dict['mul'] + state_dict['exp']
+    total_operations = state_dict_init['add'] + state_dict_init['mul'] + state_dict_init['exp']
 
-    print(f"Result: {state_dict}, total operations = {total_operations}")
+    print(f"Field operation count: {state_dict_init}, total operations = {total_operations}")
 
     multiple_packet = []
     for i in range(K):
@@ -337,23 +341,54 @@ if __name__ == '__main__':
         for j in range(L):
             multiple_packet[i].append(random.randint(0x00, 0xFF))
 
+    print("========== Message ==========")
+    for i in range(K):
+        print(f"Packet #{i}: [", end="")
+        for j in range(L):
+            print("0x%02x"%(multiple_packet[i][j]), end="")
+            print("]") if j == L-1 else print(end = ", ")
+
     multiple_packet_code = ReedSolomon_EncodeMultiplePackets(logN, K, L, multiple_packet)
 
+    print("========== Codeword ==========")
+    for i in range(N):
+        print(f"Packet #{i}: [", end="")
+        for j in range(L):
+            print("0x%02x"%(multiple_packet_code[i][j]), end="")
+            print("]") if j == L-1 else print(end = ", ")
 
     decode_mask = [0]*K + [1]*(N-K)
 
     random.shuffle(decode_mask)
 
-    print(ReedSolomon_DecodeMultiplePackets(logN, K, L, multiple_packet_code, decode_mask) == multiple_packet)
+    decode_mask_display = []
+    for i in range(N):
+        if decode_mask[i] == 1: decode_mask_display.append(i)
+
+    print("========== Erasured Bytes ==========")
+    print(decode_mask_display)
+
+    multiple_packet_recovered = ReedSolomon_DecodeMultiplePackets(logN, K, L, multiple_packet_code, decode_mask)
+
+    print("========== Recovered Packets ==========")
+    for i in range(K):
+        print(f"Packet #{i}: [", end="")
+        for j in range(L):
+            print("0x%02x"%(multiple_packet_code[i][j]), end="")
+            print("]") if j == L-1 else print(end = ", ")
+
+    print(f"Recovery Situation: {multiple_packet_recovered == multiple_packet}")
+
+    print("========== Runtime Statistics ==========")
 
     state_dict = GF256.get_states()
-    state_dict['add'] -= state_dict_before_init['add']
-    state_dict['mul'] -= state_dict_before_init['mul']
-    state_dict['exp'] -= state_dict_before_init['exp']
+    state_dict['add'] -= state_dict_init['add'] + state_dict_before_init['add']
+    state_dict['mul'] -= state_dict_init['mul'] + state_dict_before_init['mul']
+    state_dict['exp'] -= state_dict_init['exp'] + state_dict_before_init['exp']
 
     total_operations = state_dict['add'] + state_dict['mul'] + state_dict['exp']
 
-    print(f"Result: {state_dict}, total operations = {total_operations}")
+    print(f"Field operations without starting: {state_dict}, total operations = {total_operations}")
 
     timestamp_t = time.perf_counter()
 
